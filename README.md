@@ -1,0 +1,211 @@
+# Minesweeper (Qt 6 / QML)
+
+A classic Minesweeper game with a modern, resizable QML interface.
+All game logic lives in C++ (`BoardModel`, a `QAbstractListModel`); QML is only
+responsible for presentation, input and animations.
+
+| Gameplay | Game over |
+|---|---|
+| ![Gameplay](docs/gameplay.png) | ![Game over](docs/game-over.png) |
+
+## Features
+
+**Gameplay**
+- Four difficulty levels:
+
+  | Level        | Size    | Mines |
+  |--------------|---------|-------|
+  | Basic        | 10 × 10 | 15    |
+  | Beginner     | 9 × 9   | 10    |
+  | Intermediate | 16 × 16 | 40    |
+  | Expert       | 30 × 16 | 99    |
+
+- **Safe first move**: mines are placed only after the first click, never on the
+  clicked cell or its neighbours, so the first click always opens an area.
+- **Cascade reveal (flood fill)**: opening an empty cell opens all connected empty
+  cells and the numbered cells around them. Implemented as an iterative BFS,
+  so large boards cannot overflow the stack.
+- **Chording**: clicking an open number that already has the matching number of
+  flags around it reveals all of its remaining neighbours.
+- **Win**: all non-mine cells are open. All mines get flagged automatically.
+- **Loss**: all mines are revealed, the mine that was hit is highlighted in red,
+  wrong flags are crossed out, and the board stops accepting clicks.
+
+**Interface**
+- Mine counter (mines minus flags; can go negative).
+- Timer that starts with the first click and stops on win or loss.
+- New game button whose label and color reflect the game state.
+- Game over banner on top of the board; "View board" hides it so you can
+  inspect the final position.
+- The cell size adapts to the window size, so every difficulty fits the window.
+
+**Animations**
+- Cells open in a "wave" spreading from the click point.
+- Numbers and mines pop in with a bounce; flags drop in and out.
+- Hover highlight and press feedback on closed cells.
+- The board shakes when you hit a mine.
+
+## Controls
+
+| Action                         | Mouse / keyboard              | Touch       |
+|--------------------------------|-------------------------------|-------------|
+| Reveal a cell                  | Left click                    | Tap         |
+| Place / remove a flag          | Right click                   | Long press  |
+| Reveal neighbours of a number  | Left or middle click on it    | Tap on it   |
+| New game                       | `F2` or `Ctrl+N`              | —           |
+
+## Requirements
+
+| Component  | Version                                           |
+|------------|---------------------------------------------------|
+| Qt         | **6.5 or newer** (developed and tested with 6.12) |
+| CMake      | 3.21 or newer                                     |
+| Compiler   | C++17 (GCC 9+, Clang 10+, MSVC 2019+)             |
+| Build tool | Ninja (recommended) or Make / MSBuild             |
+
+Qt modules used:
+
+- **Qt Quick**, **Qt QML** (includes QtQuick.Shapes and QtQuick.Layouts)
+- **Qt Quick Controls 2** (the `Basic` style is used)
+- **Qt Test** — optional, only needed for the unit tests
+
+> **Note:** some Linux distributions ship an older Qt (for example Ubuntu 24.04
+> ships Qt 6.4). In that case install Qt with the
+> [Qt Online Installer](https://www.qt.io/download-qt-installer) instead.
+
+Installing Qt from system packages on distributions that ship Qt 6.5+:
+
+```bash
+# Fedora
+sudo dnf install cmake ninja-build gcc-c++ qt6-qtbase-devel qt6-qtdeclarative-devel
+
+# Arch Linux
+sudo pacman -S cmake ninja qt6-base qt6-declarative
+```
+
+## Building
+
+### Command line
+
+With the Qt Online Installer, use the `qt-cmake` wrapper from your Qt kit
+(it sets `CMAKE_PREFIX_PATH` for you). Adjust the path to your Qt installation:
+
+```bash
+# Configure
+~/Qt/6.12.0/gcc_64/bin/qt-cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+
+# Build
+cmake --build build
+
+# Run
+./build/appMinesweeper
+```
+
+If Ninja is not on your `PATH`, either drop `-G Ninja` or point CMake at the
+Ninja bundled with Qt: `-DCMAKE_MAKE_PROGRAM=$HOME/Qt/Tools/Ninja/ninja`.
+
+With Qt from system packages, plain `cmake` works:
+
+```bash
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build build
+./build/appMinesweeper
+```
+
+On Windows run the produced `build\appMinesweeper.exe`; on macOS the build
+produces an app bundle `build/appMinesweeper.app`.
+
+### Qt Creator
+
+Open `CMakeLists.txt` via **File → Open File or Project**, pick a Qt 6.5+ kit,
+then build and run (`Ctrl+R`).
+
+## Tests
+
+The game logic is covered by Qt Test unit tests (`tests/tst_boardmodel.cpp`):
+safe first move, neighbour counts, flood fill, flag counter, chording, win, loss
+and reset. They are built automatically when the Qt Test module is found.
+
+```bash
+cmake --build build
+ctest --test-dir build --output-on-failure
+# or run the test binary directly
+./build/tst_boardmodel
+```
+
+QML can be checked with the lint target generated by `qt_add_qml_module`:
+
+```bash
+cmake --build build --target all_qmllint
+```
+
+## Deployment
+
+To ship the game to machines without Qt installed, use Qt's deployment tools
+on a Release build:
+
+```bash
+# Windows
+windeployqt --qmldir qml build\appMinesweeper.exe
+
+# macOS
+macdeployqt build/appMinesweeper.app -qmldir=qml
+```
+
+On Linux, use a tool such as `linuxdeploy` with its Qt plugin, or install with
+`cmake --install build --prefix <dir>` on a system that already has Qt.
+
+## Project structure
+
+```
+.
+├── CMakeLists.txt              # Build configuration (app + tests)
+├── src/
+│   ├── main.cpp                # Application entry point, loads the QML module
+│   ├── boardmodel.h            # BoardModel: board state, roles, game API
+│   └── boardmodel.cpp          # Mine placement, flood fill, win/loss logic
+├── qml/
+│   ├── Main.qml                # Main window: layout, timer, shortcuts
+│   ├── Hud.qml                 # Top bar: mine counter, new game button, timer
+│   ├── CounterDisplay.qml      # LCD-style number display
+│   ├── DifficultySelector.qml  # Segmented difficulty switch
+│   ├── Cell.qml                # One cell: states, transitions, mouse input
+│   ├── GameOverBanner.qml      # Win / loss overlay
+│   ├── FlagIcon.qml            # Vector flag icon
+│   ├── MineIcon.qml            # Vector mine icon
+│   └── AppTheme.qml            # Singleton: palette, number colors, difficulty levels
+├── tests/
+│   └── tst_boardmodel.cpp      # Qt Test unit tests for BoardModel
+└── docs/                       # Screenshots used in this README
+```
+
+## Architecture
+
+The project follows Qt's Model-View pattern.
+
+**C++ model — `BoardModel`** (`QAbstractListModel`, registered with `QML_ELEMENT`)
+
+- Stores the board as a flat vector of cells; `index = y * columns + x`.
+- Roles exposed to QML: `isOpen`, `hasMine`, `hasFlag`, `adjacentMines`, `isExploded`.
+- Properties: `rows`, `columns`, `mineCount`, `flagsRemaining`, `gameState`
+  (`Playing` / `Won` / `Lost`), `started`, `lastRevealIndex`.
+- Invokable methods: `revealCell(index)`, `toggleFlag(index)`, `chordCell(index)`,
+  `resetGame()`, `newGame(rows, columns, mines)`.
+- Only changed cell ranges are reported with `dataChanged`, so QML updates
+  only the affected delegates.
+
+**QML view**
+
+- `Main.qml` creates the `BoardModel` and binds it to a `GridView`.
+- `Cell.qml` receives the model roles as `required` properties and reports
+  user actions through signals (`revealRequested`, `flagRequested`,
+  `chordRequested`); it has no direct dependency on the model.
+- Cell appearance is driven by `State`s (`closed`, `flagged`, `open`, `mine`)
+  with `Transition`s for the animations.
+- The game timer is a QML `Timer` driven by the model's `started` and
+  `gameState` properties.
+
+> QML files live in the `qml/` folder but are placed at the root of the
+> `Minesweeper` QML module with `QT_RESOURCE_ALIAS` (see `CMakeLists.txt`).
+> This keeps the `AppTheme` singleton visible to every QML file through the
+> module's `qmldir`.
